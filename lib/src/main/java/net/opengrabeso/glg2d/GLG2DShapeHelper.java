@@ -15,29 +15,12 @@
  */
 package net.opengrabeso.glg2d;
 
-import java.awt.Shape;
 import java.awt.Stroke;
 
-public interface GLG2DShapeHelper extends G2DDrawingHelper {
+import net.opengrabeso.glg2d.impl.ShapePainter;
+
+public interface GLG2DShapeHelper extends G2DDrawingHelper, ShapePainter {
     void setStroke(Stroke stroke);
 
     Stroke getStroke();
-
-    void drawRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight, boolean fill);
-
-    void drawRect(int x, int y, int width, int height, boolean fill);
-
-    void drawLine(int x1, int y1, int x2, int y2);
-
-    void drawOval(int x, int y, int width, int height, boolean fill);
-
-    void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle, boolean fill);
-
-    void drawPolyline(int[] xPoints, int[] yPoints, int nPoints);
-
-    void drawPolygon(int[] xPoints, int[] yPoints, int nPoints, boolean fill);
-
-    void draw(Shape shape);
-
-    void fill(Shape shape);
 }

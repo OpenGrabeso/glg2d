@@ -17,9 +17,9 @@ package net.opengrabeso.glg2d.impl;
 
 
 import java.awt.BasicStroke;
-import java.awt.geom.PathIterator;
 
 import net.opengrabeso.glg2d.impl.tessellation.GLUtessellatorImpl;
+import net.opengrabeso.glg2d.impl.tessellation.PolygonTessellation;
 import net.opengrabeso.glg2d.impl.tessellation.GLU;
 import net.opengrabeso.glg2d.impl.tessellation.GLUtessellator;
 import net.opengrabeso.glg2d.impl.tessellation.GLUtessellatorCallback;
@@ -67,23 +67,7 @@ public abstract class AbstractTesselatorVisitor extends SimplePathVisitor {
     }
 
     protected void configureTesselator(int windingRule) {
-        switch (windingRule) {
-            case PathIterator.WIND_EVEN_ODD:
-                tesselator.gluTessProperty(GLU.GLU_TESS_WINDING_RULE, GLU.GLU_TESS_WINDING_ODD);
-                break;
-
-            case PathIterator.WIND_NON_ZERO:
-                tesselator.gluTessProperty(GLU.GLU_TESS_WINDING_RULE, GLU.GLU_TESS_WINDING_NONZERO);
-                break;
-        }
-
-        tesselator.gluTessCallback(GLU.GLU_TESS_VERTEX, callback);
-        tesselator.gluTessCallback(GLU.GLU_TESS_BEGIN, callback);
-        tesselator.gluTessCallback(GLU.GLU_TESS_END, callback);
-        tesselator.gluTessCallback(GLU.GLU_TESS_ERROR, callback);
-        tesselator.gluTessCallback(GLU.GLU_TESS_COMBINE, callback);
-        tesselator.gluTessNormal(0, 0, -1);
-
+        PolygonTessellation.configure(tesselator, windingRule, callback);
     }
 
     @Override

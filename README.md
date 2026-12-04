@@ -1,7 +1,6 @@
 # GLG2D
 
-GLG2D is an effort to translate Graphics2D calls directly into OpenGL calls
-and accelerate the Java2D drawing functionality. 
+GLG2D renders Graphics2D drawing with OpenGL or Vulkan.
 
 Find more information on http://opengrabeso.github.com/glg2d/
 
@@ -28,7 +27,7 @@ This version adds following features:
 ### How to build
 
 This project uses Maven and targets Java 8. Run `mvn package` to build the
-core and the Swing/LWJGL examples. JARs are written to each module's `target/`
+core, the Vulkan adapter and the Swing/LWJGL examples. JARs are written to each module's `target/`
 directory. This default build does not require JOGL or GlueGen.
 
 Run `mvn -Pjogl package` to also build the optional JOGL adapter and examples.
@@ -117,6 +116,52 @@ instead; it brings in `glg2d` transitively. Add JOGL and GlueGen bindings and
 natives explicitly, as shown in `examples-jogl/pom.xml`. LWJGL applications
 continue to use `glg2d` and their existing LWJGL dependencies, as shown in
 `examples-lwjgl/pom.xml`.
+
+#### Vulkan with LWJGL
+
+Use `net.opengrabeso:glg2d-vulkan` at the same version as the core. Supply
+`org.lwjgl:lwjgl`, `org.lwjgl:lwjgl-vulkan`, the LWJGL natives for your platform,
+and a Vulkan 1.0 or later driver. Pass a graphics queue and its family index
+from your existing LWJGL Vulkan device:
+
+```java
+try (VulkanRenderer renderer = new VulkanRenderer(graphicsQueue, graphicsQueueFamily)) {
+    BufferedImage image = renderer.render(640, 480, Color.WHITE, g -> {
+        g.setColor(Color.BLUE);
+        g.fillOval(20, 20, 100, 100);
+        g.drawString("GLG2D / Vulkan", 140, 70);
+    });
+    ImageIO.write(image, "png", new File("frame.png"));
+}
+```
+
+`VulkanRenderer` is in `net.opengrabeso.glg2d.vulkan`. The rendering callback
+receives a `VulkanGraphics2D` for the duration of the frame. It supports fills,
+strokes, complex clips, text outlines, image transforms and interpolation,
+`Paint`, and the Porter–Duff rules in `AlphaComposite`. Geometry is tessellated
+on the CPU and rasterized and blended by Vulkan. Non-solid paints are sampled
+through Java2D's `PaintContext`. Use the constructor's optional sample-count
+argument, such as `VK_SAMPLE_COUNT_4_BIT`, to enable multisampling for the
+whole frame on supporting devices. Java2D's XOR drawing mode, custom
+`Composite` implementations and `copyArea` are unsupported.
+
+`renderToImageView` draws into an application-owned, single-sample
+`VK_FORMAT_R8G8B8A8_UNORM` image view with color attachment and transfer-source
+usage. Each call clears the image and returns after the GPU finishes in
+`VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL`. The application manages the swapchain,
+presentation and synchronization with its other uses of the queue and image.
+For a HUD drawn over an existing scene, a single-sample renderer also accepts
+`renderOverlayToImageView(view, width, height, drawing)`. It loads and stores the
+color attachment and keeps it in `VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL`.
+Close the renderer before destroying the logical device.
+
+The headless `VulkanRenderingSmoke` entry point is in `vulkan/target/test-classes`
+after a Maven build. Run it with the core and Vulkan module classes, the two
+LWJGL JARs and the platform's LWJGL core natives on the classpath. The GLSL
+sources and their Vulkan 1.0 SPIR-V are paired in
+`vulkan/src/main/resources/net/opengrabeso/glg2d/vulkan/`. Regenerate the binaries
+with `glslc --target-env=vulkan1.0 draw.vert -o draw.vert.spv` and the
+corresponding command for `draw.frag`.
 
 ### Migration
 

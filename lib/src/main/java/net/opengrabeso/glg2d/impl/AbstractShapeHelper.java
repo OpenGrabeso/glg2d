@@ -21,13 +21,7 @@ import java.awt.RenderingHints;
 import java.awt.RenderingHints.Key;
 import java.awt.Shape;
 import java.awt.Stroke;
-import java.awt.geom.Arc2D;
-import java.awt.geom.Ellipse2D;
-import java.awt.geom.Line2D;
-import java.awt.geom.Path2D;
-import java.awt.geom.PathIterator;
-import java.awt.geom.Rectangle2D;
-import java.awt.geom.RoundRectangle2D;
+import java.awt.geom.*;
 import java.util.ArrayDeque;
 import java.util.Deque;
 
@@ -35,10 +29,8 @@ import net.opengrabeso.glg2d.GLG2DShapeHelper;
 import net.opengrabeso.glg2d.GLGraphics2D;
 import net.opengrabeso.glg2d.PathVisitor;
 
-public abstract class AbstractShapeHelper implements GLG2DShapeHelper {
-    /**
-     * We know this is single-threaded, so we can use these as archetypes.
-     */
+public abstract class AbstractShapeHelper extends AbstractShapePainter implements GLG2DShapeHelper {
+    // The OpenGL helper historically shares these scratch shapes.
     protected static final Ellipse2D.Float ELLIPSE = new Ellipse2D.Float();
     protected static final RoundRectangle2D.Float ROUND_RECT = new RoundRectangle2D.Float();
     protected static final Arc2D.Float ARC = new Arc2D.Float();
@@ -48,6 +40,7 @@ public abstract class AbstractShapeHelper implements GLG2DShapeHelper {
     protected Deque<Stroke> strokeStack = new ArrayDeque<Stroke>();
 
     public AbstractShapeHelper() {
+        super(ELLIPSE, ROUND_RECT, ARC, RECT, LINE);
         strokeStack.push(new BasicStroke());
     }
 
@@ -92,94 +85,6 @@ public abstract class AbstractShapeHelper implements GLG2DShapeHelper {
     public Stroke getStroke() {
         return strokeStack.peek();
     }
-
-    @Override
-    public void drawRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight, boolean fill) {
-        ROUND_RECT.setRoundRect(x, y, width, height, arcWidth, arcHeight);
-        if (fill) {
-            fill(ROUND_RECT, true);
-        } else {
-            draw(ROUND_RECT);
-        }
-    }
-
-    @Override
-    public void drawRect(int x, int y, int width, int height, boolean fill) {
-        RECT.setRect(x, y, width, height);
-        if (fill) {
-            fill(RECT, true);
-        } else {
-            draw(RECT);
-        }
-    }
-
-    @Override
-    public void drawLine(int x1, int y1, int x2, int y2) {
-        LINE.setLine(x1, y1, x2, y2);
-        draw(LINE);
-    }
-
-    @Override
-    public void drawOval(int x, int y, int width, int height, boolean fill) {
-        ELLIPSE.setFrame(x, y, width, height);
-        if (fill) {
-            fill(ELLIPSE, true);
-        } else {
-            draw(ELLIPSE);
-        }
-    }
-
-    @Override
-    public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle, boolean fill) {
-        ARC.setArc(x, y, width, height, startAngle, arcAngle, fill ? Arc2D.PIE : Arc2D.OPEN);
-        if (fill) {
-            fill(ARC, true);
-        } else {
-            draw(ARC);
-        }
-    }
-
-    @Override
-    public void drawPolyline(int[] xPoints, int[] yPoints, int nPoints) {
-        drawPoly(xPoints, yPoints, nPoints, false, false);
-    }
-
-    @Override
-    public void drawPolygon(int[] xPoints, int[] yPoints, int nPoints, boolean fill) {
-        drawPoly(xPoints, yPoints, nPoints, fill, true);
-    }
-
-    protected void drawPoly(int[] xPoints, int[] yPoints, int nPoints, boolean fill, boolean close) {
-        Path2D.Float path = new Path2D.Float(PathIterator.WIND_NON_ZERO, nPoints);
-        path.moveTo(xPoints[0], yPoints[0]);
-        for (int i = 1; i < nPoints; i++) {
-            path.lineTo(xPoints[i], yPoints[i]);
-        }
-
-        if (close) {
-            path.closePath();
-        }
-
-        if (fill) {
-            fill(path);
-        } else {
-            draw(path);
-        }
-    }
-
-    @Override
-    public void fill(Shape shape) {
-        if (shape instanceof Rectangle2D ||
-                shape instanceof Ellipse2D ||
-                shape instanceof Arc2D ||
-                shape instanceof RoundRectangle2D) {
-            fill(shape, true);
-        } else {
-            fill(shape, false);
-        }
-    }
-
-    protected abstract void fill(Shape shape, boolean isDefinitelySimpleConvex);
 
     protected void traceShape(Shape shape, PathVisitor visitor) {
         visitShape(shape, visitor);

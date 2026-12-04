@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>net.opengrabeso</groupId>
+    <artifactId>glg2d-parent</artifactId>
+    <version>flatten-central-version</version>
+  </parent>
+  <artifactId>glg2d-vulkan</artifactId>
+  <version>${projversion}</version>
+  <name>GLG2D Vulkan</name>
+  <properties>
+    <maven.deploy.skip>false</maven.deploy.skip>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>net.opengrabeso</groupId>
+      <artifactId>glg2d</artifactId>
+      <version>${projversion}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.lwjgl</groupId>
+      <artifactId>lwjgl</artifactId>
+      <version>${lwjgl.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.lwjgl</groupId>
+      <artifactId>lwjgl-vulkan</artifactId>
+      <version>${lwjgl.version}</version>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+</project>

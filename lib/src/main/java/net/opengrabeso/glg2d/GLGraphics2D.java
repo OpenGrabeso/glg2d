@@ -22,7 +22,6 @@ import java.awt.Composite;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.GraphicsConfiguration;
 import java.awt.Image;
 import java.awt.Paint;
@@ -51,6 +50,7 @@ import java.util.logging.Logger;
 
 import com.github.opengrabeso.jaagl.GL;
 
+import net.opengrabeso.glg2d.impl.AbstractGraphics2D;
 import net.opengrabeso.glg2d.impl.GLGraphicsConfiguration;
 import net.opengrabeso.glg2d.impl.gl2.*;
 
@@ -58,7 +58,7 @@ import net.opengrabeso.glg2d.impl.gl2.*;
  * Implements the standard {@code Graphics2D} functionality, but instead draws
  * to an OpenGL canvas.
  */
-public class GLGraphics2D extends Graphics2D implements Cloneable {
+public class GLGraphics2D extends AbstractGraphics2D implements Cloneable {
     protected final com.github.opengrabeso.jaagl.GL2GL3 gl;
 
     final public com.github.opengrabeso.jaagl.GL2GL3 getGL() {
@@ -182,6 +182,11 @@ public class GLGraphics2D extends Graphics2D implements Cloneable {
         }
     }
 
+    @Override
+    protected GLG2DShapeHelper getShapePainter() {
+        return shapeHelper;
+    }
+
     public GLG2DShapeHelper getShapeHelper() {
         return shapeHelper;
     }
@@ -257,11 +262,6 @@ public class GLGraphics2D extends Graphics2D implements Cloneable {
     }
 
     @Override
-    public void draw(Shape s) {
-        shapeHelper.draw(s);
-    }
-
-    @Override
     public void drawString(String str, int x, int y) {
         stringHelper.drawString(str, x, y);
     }
@@ -284,11 +284,6 @@ public class GLGraphics2D extends Graphics2D implements Cloneable {
     @Override
     public void drawGlyphVector(GlyphVector g, float x, float y) {
         shapeHelper.fill(g.getOutline(x, y));
-    }
-
-    @Override
-    public void fill(Shape s) {
-        shapeHelper.fill(s);
     }
 
     @Override
@@ -637,71 +632,11 @@ public class GLGraphics2D extends Graphics2D implements Cloneable {
     }
 
     @Override
-    public void drawLine(int x1, int y1, int x2, int y2) {
-        shapeHelper.drawLine(x1, y1, x2, y2);
-    }
-
-    @Override
-    public void fillRect(int x, int y, int width, int height) {
-        shapeHelper.drawRect(x, y, width, height, true);
-    }
-
-    @Override
     public void clearRect(int x, int y, int width, int height) {
         Color c = getColor();
         colorHelper.setColorNoRespectComposite(getBackground());
         fillRect(x, y, width, height);
         colorHelper.setColorRespectComposite(c);
-    }
-
-    @Override
-    public void drawRect(int x, int y, int width, int height) {
-        shapeHelper.drawRect(x, y, width, height, false);
-    }
-
-    @Override
-    public void drawRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight) {
-        shapeHelper.drawRoundRect(x, y, width, height, arcWidth, arcHeight, false);
-    }
-
-    @Override
-    public void fillRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight) {
-        shapeHelper.drawRoundRect(x, y, width, height, arcWidth, arcHeight, true);
-    }
-
-    @Override
-    public void drawOval(int x, int y, int width, int height) {
-        shapeHelper.drawOval(x, y, width, height, false);
-    }
-
-    @Override
-    public void fillOval(int x, int y, int width, int height) {
-        shapeHelper.drawOval(x, y, width, height, true);
-    }
-
-    @Override
-    public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
-        shapeHelper.drawArc(x, y, width, height, startAngle, arcAngle, false);
-    }
-
-    @Override
-    public void fillArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
-        shapeHelper.drawArc(x, y, width, height, startAngle, arcAngle, true);
-    }
-
-    @Override
-    public void drawPolyline(int[] xPoints, int[] yPoints, int nPoints) {
-        shapeHelper.drawPolyline(xPoints, yPoints, nPoints);
-    }
-
-    @Override
-    public void drawPolygon(int[] xPoints, int[] yPoints, int nPoints) {
-        shapeHelper.drawPolygon(xPoints, yPoints, nPoints, false);
-    }
-
-    @Override
-    public void fillPolygon(int[] xPoints, int[] yPoints, int nPoints) {
-        shapeHelper.drawPolygon(xPoints, yPoints, nPoints, true);
     }
 
     @Override
