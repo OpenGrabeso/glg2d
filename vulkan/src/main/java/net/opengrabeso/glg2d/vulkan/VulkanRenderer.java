@@ -286,12 +286,15 @@ public final class VulkanRenderer implements AutoCloseable {
         int firstVertex = 0;
         int previousRule = 0;
         for (VulkanFrame.Draw draw : frame.draws) {
-            int rule = draw.composite.getRule();
+            int rule = draw.composite instanceof java.awt.AlphaComposite
+                    ? ((java.awt.AlphaComposite) draw.composite).getRule() : VulkanPipeline.MULTIPLY;
             if (rule != previousRule) {
                 vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.forComposite(rule));
                 previousRule = rule;
             }
-            constants.putInt(8, draw.color).putFloat(12, draw.composite.getAlpha()).putInt(16, draw.pixelOffset);
+            float alpha = draw.composite instanceof java.awt.AlphaComposite
+                    ? ((java.awt.AlphaComposite) draw.composite).getAlpha() : 1f;
+            constants.putInt(8, draw.color).putFloat(12, alpha).putInt(16, draw.pixelOffset);
             VulkanFrame.RasterSource source = draw.source;
             constants.putInt(20, source == null ? 0 : source.width).putInt(24, source == null ? 0 : source.height)
                     .putInt(28, source == null ? 0 : source.interpolation);

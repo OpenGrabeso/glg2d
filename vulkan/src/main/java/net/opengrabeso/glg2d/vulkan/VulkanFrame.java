@@ -8,6 +8,7 @@ import net.opengrabeso.glg2d.impl.tessellation.GLUtessellatorImpl;
 import net.opengrabeso.glg2d.impl.tessellation.PolygonTessellation;
 
 import java.awt.AlphaComposite;
+import java.awt.Composite;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.geom.AffineTransform;
@@ -33,8 +34,9 @@ final class VulkanFrame {
         configuration = new VulkanGraphicsConfiguration(width, height);
     }
 
-    void add(Shape shape, AlphaComposite composite, int argb, RasterSource source, AffineTransform deviceToSource) {
-        if (composite.getRule() == AlphaComposite.DST || shape.getBounds2D().isEmpty()) return;
+    void add(Shape shape, Composite composite, int argb, RasterSource source, AffineTransform deviceToSource) {
+        if ((composite instanceof AlphaComposite && ((AlphaComposite) composite).getRule() == AlphaComposite.DST)
+                || shape.getBounds2D().isEmpty()) return;
         Draw draw = new Draw(composite, argb, source, pixelCount);
         tessellate(shape.getPathIterator(null, 0.2), new Triangulator(draw, deviceToSource, tessellationVertices));
         if (draw.vertexCount == 0) return;
@@ -103,14 +105,14 @@ final class VulkanFrame {
     }
 
     static final class Draw {
-        final AlphaComposite composite;
+        final Composite composite;
         final int color;
         final RasterSource source;
         final int pixelOffset;
         final List<float[]> vertices = new ArrayList<>();
         int vertexCount;
 
-        Draw(AlphaComposite composite, int argb, RasterSource source, int pixelOffset) {
+        Draw(Composite composite, int argb, RasterSource source, int pixelOffset) {
             this.composite = composite;
             this.color = premultipliedRgba(argb);
             this.source = source;

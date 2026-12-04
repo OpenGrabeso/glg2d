@@ -156,7 +156,8 @@ final class VulkanPipeline implements AutoCloseable {
             int source = packedFactors >>> 16;
             int destination = packedFactors & 0xFFFF;
             attachment.get(0).blendEnable(true).srcColorBlendFactor(source).dstColorBlendFactor(destination)
-                    .srcAlphaBlendFactor(source).dstAlphaBlendFactor(destination)
+                    .srcAlphaBlendFactor(rule == MULTIPLY ? VK_BLEND_FACTOR_ZERO : source)
+                    .dstAlphaBlendFactor(rule == MULTIPLY ? VK_BLEND_FACTOR_ONE : destination)
                     .colorBlendOp(VK_BLEND_OP_ADD).alphaBlendOp(VK_BLEND_OP_ADD)
                     .colorWriteMask(VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
                             VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT);
@@ -175,8 +176,11 @@ final class VulkanPipeline implements AutoCloseable {
         }
     }
 
+    static final int MULTIPLY = -1;
+
     private static int blendFactors(int rule) {
         switch (rule) {
+            case MULTIPLY: return factors(VK_BLEND_FACTOR_DST_COLOR, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);
             case AlphaComposite.CLEAR: return factors(VK_BLEND_FACTOR_ZERO, VK_BLEND_FACTOR_ZERO);
             case AlphaComposite.SRC: return factors(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ZERO);
             case AlphaComposite.SRC_OVER: return factors(VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA);

@@ -1,6 +1,7 @@
 package net.opengrabeso.glg2d.vulkan;
 
 import net.opengrabeso.glg2d.impl.AbstractGraphics2D;
+import net.opengrabeso.glg2d.impl.AbstractColorHelper;
 import net.opengrabeso.glg2d.impl.AbstractShapePainter;
 import net.opengrabeso.glg2d.impl.ShapePainter;
 
@@ -33,7 +34,7 @@ public final class VulkanGraphics2D extends AbstractGraphics2D {
 
         @Override
         protected void fill(Shape shape, boolean convex) {
-            paintShape(shape, getPaint(), (AlphaComposite) getComposite());
+            paintShape(shape, getPaint(), getComposite());
         }
     };
 
@@ -70,7 +71,7 @@ public final class VulkanGraphics2D extends AbstractGraphics2D {
         return shapes;
     }
 
-    private void paintShape(Shape shape, Paint paint, AlphaComposite composite) {
+    private void paintShape(Shape shape, Paint paint, Composite composite) {
         checkRecording();
         AffineTransform transform = getTransform();
         Area visible = frame.visibleArea(transform.createTransformedShape(shape), deviceClip);
@@ -137,8 +138,8 @@ public final class VulkanGraphics2D extends AbstractGraphics2D {
     @Override
     public void drawGlyphVector(GlyphVector glyphs, float x, float y) {
         checkRecording();
-        AlphaComposite composite = (AlphaComposite) getComposite();
-        if (composite.getRule() != AlphaComposite.SRC_OVER) {
+        Composite composite = getComposite();
+        if (!(composite instanceof AlphaComposite) || ((AlphaComposite) composite).getRule() != AlphaComposite.SRC_OVER) {
             // Some Porter-Duff rules also affect the destination at zero source alpha.
             // Apply them only inside the actual glyph geometry.
             fill(glyphs.getOutline(x, y));
@@ -211,7 +212,7 @@ public final class VulkanGraphics2D extends AbstractGraphics2D {
                 hint == RenderingHints.VALUE_INTERPOLATION_BILINEAR ? 1 : 0;
         AffineTransform deviceToSource = AffineTransform.getTranslateInstance(-region.x, -region.y);
         deviceToSource.concatenate(deviceToImage);
-        frame.add(visible, (AlphaComposite) getComposite(), 0,
+        frame.add(visible, getComposite(), 0,
                 new VulkanFrame.RasterSource(region.width, region.height, pixels, interpolation), deviceToSource);
         return true;
     }
@@ -357,7 +358,8 @@ public final class VulkanGraphics2D extends AbstractGraphics2D {
 
     @Override
     public void setComposite(Composite composite) {
-        if (!(composite instanceof AlphaComposite)) throw new IllegalArgumentException("Vulkan requires AlphaComposite");
+        if (!(composite instanceof AlphaComposite) && !AbstractColorHelper.isMultiplyComposite(composite))
+            throw new IllegalArgumentException("Unsupported Vulkan composite: " + composite);
         state.setComposite(composite);
     }
 

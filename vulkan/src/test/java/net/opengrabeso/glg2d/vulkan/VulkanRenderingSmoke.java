@@ -72,6 +72,7 @@ public final class VulkanRenderingSmoke {
                 testGlyphCoverage(renderer);
                 testInterpolation(renderer);
                 testComposites(renderer);
+                testMultiply(renderer);
                 testRecovery(renderer);
                 testOverlay(renderer, queue, family, stack);
                 try (VulkanMemory.Image image = new VulkanMemory(device).new Image(8, 8, VulkanRenderer.COLOR_FORMAT)) {
@@ -259,6 +260,21 @@ public final class VulkanRenderingSmoke {
             expect(image, 2, 1, 0x80ff0000, 1);
             expect(image, 4, 1, 0, 0);
         }
+    }
+
+    public static final class MultiplyComposite implements Composite {
+        public String getBlendMode() { return "multiply"; }
+        public CompositeContext createContext(java.awt.image.ColorModel src, java.awt.image.ColorModel dst,
+                                              RenderingHints hints) { throw new UnsupportedOperationException(); }
+    }
+
+    private static void testMultiply(VulkanRenderer renderer) {
+        BufferedImage actual = renderer.render(4, 4, new Color(200, 120, 100), g -> {
+            g.setComposite(new MultiplyComposite());
+            g.setColor(new Color(128, 128, 64));
+            g.fillRect(0, 0, 4, 4);
+        });
+        expectPixel(actual.getRGB(1, 1), 0xff643c19, 1, "multiply");
     }
 
     private static void testComposites(VulkanRenderer renderer) {

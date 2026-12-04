@@ -136,7 +136,7 @@ public abstract class AbstractColorHelper implements GLG2DColorHelper {
      * A custom {@link Composite} can request GPU multiply blending by exposing a public
      * {@code String getBlendMode()} method which returns {@code "multiply"}.
      */
-    static boolean isMultiplyComposite(Composite composite) {
+    public static boolean isMultiplyComposite(Composite composite) {
         if (composite == null) {
             return false;
         }
