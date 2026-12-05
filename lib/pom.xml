@@ -57,7 +57,7 @@
     <dependency>
       <groupId>org.lwjglx</groupId>
       <artifactId>lwjgl3-awt</artifactId>
-      <version>0.1.8</version>
+      <version>0.2.4</version>
     </dependency>
 
   </dependencies>

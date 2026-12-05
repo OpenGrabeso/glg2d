@@ -6,10 +6,10 @@
   <version>flatten-central-version</version>
 
   <properties>
-    <projversion>0.13.0</projversion>
+    <projversion>0.13.1</projversion>
 
     <jogl.version>2.3.2</jogl.version>
-    <lwjgl.version>3.3.4</lwjgl.version>
+    <lwjgl.version>3.4.3</lwjgl.version>
 
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.deploy.skip>true</maven.deploy.skip>

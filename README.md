@@ -91,7 +91,7 @@ applications supply their chosen backend and its native libraries.
 
 If necessary, it should be easy to provide Jaggl implementation for other platform / API, e.g. LWJGL OpenGL ES bindings.
 
-The current bindings target JOGL 2.3.2 and LWJGL 3.3.4 (see `pom.xml`).
+The current bindings target JOGL 2.3.2 and LWJGL 3.4.3 (see `pom.xml`).
 
 #### POM.XML 
 
