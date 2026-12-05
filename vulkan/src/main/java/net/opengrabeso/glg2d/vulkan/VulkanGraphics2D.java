@@ -139,7 +139,8 @@ public final class VulkanGraphics2D extends AbstractGraphics2D {
     public void drawGlyphVector(GlyphVector glyphs, float x, float y) {
         checkRecording();
         Composite composite = getComposite();
-        if (!(composite instanceof AlphaComposite) || ((AlphaComposite) composite).getRule() != AlphaComposite.SRC_OVER) {
+        // Multiply leaves the destination unchanged at zero source alpha, like SrcOver.
+        if (composite instanceof AlphaComposite && ((AlphaComposite) composite).getRule() != AlphaComposite.SRC_OVER) {
             // Some Porter-Duff rules also affect the destination at zero source alpha.
             // Apply them only inside the actual glyph geometry.
             fill(glyphs.getOutline(x, y));

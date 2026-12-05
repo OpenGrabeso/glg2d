@@ -275,6 +275,26 @@ public final class VulkanRenderingSmoke {
             g.fillRect(0, 0, 4, 4);
         });
         expectPixel(actual.getRGB(1, 1), 0xff643c19, 1, "multiply");
+
+        Consumer<Graphics2D> text = g -> {
+            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 16));
+            g.setColor(Color.BLACK);
+            g.drawString("Multiply", 3.25f, 20.5f);
+        };
+        Color background = new Color(200, 120, 100);
+        // Black with partial coverage blends identically in Multiply and SrcOver on an opaque background.
+        BufferedImage reference = renderer.render(80, 30, background, text);
+        BufferedImage multiply = renderer.render(80, 30, background, g -> {
+            g.setComposite(new MultiplyComposite());
+            text.accept(g);
+        });
+        for (int y = 0; y < reference.getHeight(); y++) {
+            for (int x = 0; x < reference.getWidth(); x++) {
+                expectPixel(multiply.getRGB(x, y), reference.getRGB(x, y), 1, "multiply glyph coverage");
+            }
+        }
     }
 
     private static void testComposites(VulkanRenderer renderer) {
