@@ -11,6 +11,7 @@ import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.nio.LongBuffer;
+import java.util.ArrayDeque;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -40,6 +41,8 @@ public final class VulkanRenderer implements AutoCloseable {
     private long descriptorSet;
     private boolean closed;
     private boolean rendering;
+    private final ArrayDeque<OverlayStorage> idleOverlays = new ArrayDeque<>();
+    private int outstandingOverlays;
 
     /**
      * @param queue a graphics queue from the application's logical device
@@ -154,22 +157,10 @@ public final class VulkanRenderer implements AutoCloseable {
 
     private BufferedImage renderFrame(int width, int height, Color clear,
                                       Consumer<? super VulkanGraphics2D> drawing, long imageView) {
-        if (closed) throw new IllegalStateException("Vulkan renderer is closed");
-        if (rendering) throw new IllegalStateException("Vulkan renderer is already rendering");
-        if (width <= 0 || height <= 0 || width > maxWidth || height > maxHeight) {
-            throw new IllegalArgumentException("Unsupported Vulkan frame dimensions " + width + "x" + height);
-        }
-        Objects.requireNonNull(drawing, "drawing");
+        validateDrawing(width, height, drawing);
         rendering = true;
         try {
-            VulkanFrame frame = new VulkanFrame(width, height);
-            VulkanGraphics2D graphics = new VulkanGraphics2D(frame);
-            try {
-                drawing.accept(graphics);
-            } finally {
-                frame.recording = false;
-                graphics.dispose();
-            }
+            VulkanFrame frame = collectDrawing(width, height, drawing);
             if (imageView != VK_NULL_HANDLE) {
                 submitFrame(frame, clear, imageView, VK_NULL_HANDLE, null);
                 return null;
@@ -182,6 +173,144 @@ public final class VulkanRenderer implements AutoCloseable {
             }
         } finally {
             rendering = false;
+        }
+    }
+
+    private void validateDrawing(int width, int height, Consumer<? super VulkanGraphics2D> drawing) {
+        if (closed) throw new IllegalStateException("Vulkan renderer is closed");
+        if (rendering) throw new IllegalStateException("Vulkan renderer is already rendering");
+        if (width <= 0 || height <= 0 || width > maxWidth || height > maxHeight) {
+            throw new IllegalArgumentException("Unsupported Vulkan frame dimensions " + width + "x" + height);
+        }
+        Objects.requireNonNull(drawing, "drawing");
+    }
+
+    private static VulkanFrame collectDrawing(int width, int height, Consumer<? super VulkanGraphics2D> drawing) {
+        VulkanFrame frame = new VulkanFrame(width, height);
+        VulkanGraphics2D graphics = new VulkanGraphics2D(frame);
+        try {
+            drawing.accept(graphics);
+        } finally {
+            frame.recording = false;
+            graphics.dispose();
+        }
+        return frame;
+    }
+
+    /**
+     * Records an overlay into the application's recording command buffer. The application must
+     * run the returned cleanup after the submission completes, or after discarding its commands.
+     * An empty overlay records nothing and returns null. The before/after callbacks bracket
+     * the subpass so the application can arrange its image layout transitions in the same submission.
+     */
+    public synchronized Runnable recordOverlayToImageView(VkCommandBuffer commands, long imageView,
+                                                          int width, int height, Consumer<? super VulkanGraphics2D> drawing,
+                                                          Runnable before, Runnable after) {
+        validateDrawing(width, height, drawing);
+        if (imageView == VK_NULL_HANDLE) throw new IllegalArgumentException("Image view is null");
+        if (sampleCount != VK_SAMPLE_COUNT_1_BIT) throw new IllegalStateException("Overlay requires a single-sample renderer");
+        if (commands.getDevice() != device) throw new IllegalArgumentException("Overlay command buffer uses a different device");
+        Objects.requireNonNull(before, "before");
+        Objects.requireNonNull(after, "after");
+        rendering = true;
+        try {
+            VulkanFrame frame = collectDrawing(width, height, drawing);
+            if (frame.vertexCount == 0) return null;
+            OverlayStorage storage = idleOverlays.pollFirst();
+            if (storage == null) storage = new OverlayStorage();
+            long framebuffer = 0;
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                storage.prepare(frame);
+                updateDescriptor(storage.pixels, storage.set, stack);
+                VkFramebufferCreateInfo info = VkFramebufferCreateInfo.calloc(stack).sType$Default()
+                        .renderPass(pipeline.overlayPass).pAttachments(stack.longs(imageView))
+                        .width(width).height(height).layers(1);
+                LongBuffer handle = stack.mallocLong(1);
+                check(vkCreateFramebuffer(device, info, null, handle), "create recorded overlay framebuffer");
+                framebuffer = handle.get(0);
+                before.run();
+                recordDraws(commands, storage.set, frame, null, pipeline.overlayPass, framebuffer, storage.vertices.handle, stack);
+                after.run();
+                outstandingOverlays++;
+                return new OverlayRelease(storage, framebuffer);
+            } catch (RuntimeException | Error failure) {
+                if (framebuffer != 0) vkDestroyFramebuffer(device, framebuffer, null);
+                storage.close();
+                throw failure;
+            }
+        } finally {
+            rendering = false;
+        }
+    }
+
+    private final class OverlayRelease implements Runnable {
+        private OverlayStorage storage;
+        private final long framebuffer;
+
+        OverlayRelease(OverlayStorage storage, long framebuffer) {
+            this.storage = storage;
+            this.framebuffer = framebuffer;
+        }
+        @Override public void run() {
+            synchronized (VulkanRenderer.this) {
+                if (storage == null) return;
+                vkDestroyFramebuffer(device, framebuffer, null);
+                outstandingOverlays--;
+                if (idleOverlays.size() < 4) idleOverlays.addLast(storage);
+                else storage.close();
+                storage = null;
+            }
+        }
+    }
+
+    private final class OverlayStorage implements AutoCloseable {
+        long pool;
+        long set;
+        VulkanMemory.Buffer vertices;
+        VulkanMemory.Buffer pixels;
+
+        OverlayStorage() {
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                LongBuffer out = stack.mallocLong(1);
+                VkDescriptorPoolSize.Buffer sizes = VkDescriptorPoolSize.calloc(1, stack);
+                sizes.get(0).type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER).descriptorCount(1);
+                VkDescriptorPoolCreateInfo poolInfo = VkDescriptorPoolCreateInfo.calloc(stack).sType$Default()
+                        .maxSets(1).pPoolSizes(sizes);
+                check(vkCreateDescriptorPool(device, poolInfo, null, out), "create overlay descriptor pool");
+                pool = out.get(0);
+                VkDescriptorSetAllocateInfo alloc = VkDescriptorSetAllocateInfo.calloc(stack).sType$Default()
+                        .descriptorPool(pool).pSetLayouts(stack.longs(pipeline.descriptorLayout));
+                check(vkAllocateDescriptorSets(device, alloc, out), "allocate overlay descriptor set");
+                set = out.get(0);
+            } catch (RuntimeException | Error failure) {
+                close();
+                throw failure;
+            }
+        }
+
+        void prepare(VulkanFrame frame) {
+            int vertexBytes = Math.multiplyExact(frame.vertexCount, VulkanFrame.FLOATS_PER_VERTEX * Float.BYTES);
+            int pixelBytes = Math.multiplyExact(Math.max(1, frame.pixelCount), Integer.BYTES);
+            if (pixelBytes > maxStorageBytes) {
+                throw new IllegalArgumentException("Overlay raster data exceeds the Vulkan storage buffer range");
+            }
+            if (vertices == null || vertices.size < vertexBytes) {
+                VulkanMemory.Buffer replacement = memory.new Buffer(vertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+                if (vertices != null) vertices.close();
+                vertices = replacement;
+            }
+            if (pixels == null || pixels.size < pixelBytes) {
+                VulkanMemory.Buffer replacement = memory.new Buffer(pixelBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+                if (pixels != null) pixels.close();
+                pixels = replacement;
+            }
+            upload(frame, vertices, pixels);
+        }
+
+        @Override public void close() {
+            if (pool != 0) vkDestroyDescriptorPool(device, pool, null);
+            if (pixels != null) pixels.close();
+            if (vertices != null) vertices.close();
         }
     }
 
@@ -199,7 +328,7 @@ public final class VulkanRenderer implements AutoCloseable {
              VulkanMemory.Buffer vertices = memory.new Buffer(vertexBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
              VulkanMemory.Buffer pixels = memory.new Buffer(pixelBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT)) {
             upload(frame, vertices, pixels);
-            updateDescriptor(pixels, stack);
+            updateDescriptor(pixels, descriptorSet, stack);
             LongBuffer attachments = multisampling == null ? stack.longs(imageView) :
                     stack.longs(multisampling.view, imageView);
             long renderPass = clear == null ? pipeline.overlayPass : pipeline.renderPass;
@@ -214,7 +343,7 @@ public final class VulkanRenderer implements AutoCloseable {
                 VkCommandBufferBeginInfo begin = VkCommandBufferBeginInfo.calloc(stack).sType$Default()
                         .flags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
                 check(vkBeginCommandBuffer(commandBuffer, begin), "begin command buffer");
-                recordDraws(frame, clear, renderPass, framebuffer, vertices.handle, stack);
+                recordDraws(commandBuffer, descriptorSet, frame, clear, renderPass, framebuffer, vertices.handle, stack);
                 if (readback != null) recordReadback(image, readback, width, height, stack);
                 check(vkEndCommandBuffer(commandBuffer), "end command buffer");
                 check(vkResetFences(device, fence), "reset fence");
@@ -247,7 +376,7 @@ public final class VulkanRenderer implements AutoCloseable {
         }
     }
 
-    private void updateDescriptor(VulkanMemory.Buffer pixels, MemoryStack stack) {
+    private void updateDescriptor(VulkanMemory.Buffer pixels, long descriptorSet, MemoryStack stack) {
         VkDescriptorBufferInfo.Buffer bufferInfo = VkDescriptorBufferInfo.calloc(1, stack);
         bufferInfo.get(0).buffer(pixels.handle).range(pixels.size);
         VkWriteDescriptorSet.Buffer write = VkWriteDescriptorSet.calloc(1, stack);
@@ -256,7 +385,8 @@ public final class VulkanRenderer implements AutoCloseable {
         vkUpdateDescriptorSets(device, write, null);
     }
 
-    private void recordDraws(VulkanFrame frame, Color clear, long renderPass, long framebuffer, long vertexBuffer, MemoryStack stack) {
+    private void recordDraws(VkCommandBuffer commandBuffer, long descriptorSet, VulkanFrame frame, Color clear,
+                             long renderPass, long framebuffer, long vertexBuffer, MemoryStack stack) {
         int width = frame.bounds.width;
         int height = frame.bounds.height;
         VkRenderPassBeginInfo pass = VkRenderPassBeginInfo.calloc(stack).sType$Default()
@@ -343,8 +473,10 @@ public final class VulkanRenderer implements AutoCloseable {
     @Override
     public synchronized void close() {
         if (closed) return;
-        if (rendering) throw new IllegalStateException("Cannot close while rendering");
+        if (rendering || outstandingOverlays != 0) throw new IllegalStateException("Cannot close while rendering");
         closed = true;
+        for (OverlayStorage storage : idleOverlays) storage.close();
+        idleOverlays.clear();
         vkDestroyCommandPool(device, commandPool, null);
         vkDestroyFence(device, fence, null);
         vkDestroyDescriptorPool(device, descriptorPool, null);
