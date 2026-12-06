@@ -86,6 +86,7 @@ public class GLGraphics2D extends AbstractGraphics2D implements Cloneable {
     private int canvasHeight;
 
     private int canvasWidth;
+    private int[] paintViewport;
 
     /**
      * All the drawing helpers or listeners to drawing events.
@@ -216,10 +217,36 @@ public class GLGraphics2D extends AbstractGraphics2D implements Cloneable {
      */
     public void prePaint(GL context) {
         assert (context == gl);
+        paintViewport = null;
         canvasHeight = GLG2DUtils.getViewportHeight(gl);
         canvasWidth = GLG2DUtils.getViewportWidth(gl);
+        beginPaint(context);
+    }
+
+    /**
+     * Prepares painting with the current viewport supplied by the context owner.
+     * The viewport contains x, y, width and height in framebuffer pixels.
+     */
+    public void prePaint(GL context, int x, int y, int width, int height) {
+        assert (context == gl);
+        paintViewport = new int[] {x, y, width, height};
+        canvasWidth = width;
+        canvasHeight = height;
+        beginPaint(context);
+    }
+
+    private void beginPaint(GL context) {
         setCanvas(context);
         setDefaultState();
+    }
+
+    /** Copies the viewport used for this paint into a four-element array. */
+    public void getPaintViewport(int[] viewport) {
+        if (paintViewport == null) {
+            gl.glGetIntegerv(gl.GL_VIEWPORT(), viewport);
+        } else {
+            System.arraycopy(paintViewport, 0, viewport, 0, paintViewport.length);
+        }
     }
 
     protected void setDefaultState() {

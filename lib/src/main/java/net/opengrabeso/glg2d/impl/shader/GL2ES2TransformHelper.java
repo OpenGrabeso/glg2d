@@ -17,8 +17,6 @@ package net.opengrabeso.glg2d.impl.shader;
 
 import java.awt.geom.AffineTransform;
 
-import com.github.opengrabeso.jaagl.GL;
-
 import net.opengrabeso.glg2d.GLGraphics2D;
 import net.opengrabeso.glg2d.impl.AbstractMatrixHelper;
 import net.opengrabeso.glg2d.impl.shader.UniformBufferObject.TransformHook;
@@ -37,8 +35,7 @@ public class GL2ES2TransformHelper extends AbstractMatrixHelper implements Trans
         glMatrix = new float[16];
         viewportDimensions = new int[4];
 
-        GL gl = g2d.getGL();
-        gl.glGetIntegerv(gl.GL_VIEWPORT(), viewportDimensions);
+        g2d.getPaintViewport(viewportDimensions);
 
         if (g2d instanceof GLShaderGraphics2D) {
             ((GLShaderGraphics2D) g2d).getUniformsObject().transformHook = this;
